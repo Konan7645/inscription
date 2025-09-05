@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Calculatrice</title>
+  <style>
+    :root {
+      --bg: #0f172a;        /* slate-900 */
+      --panel: #111827;     /* gray-900 */
+      --button: #1f2937;    /* gray-800 */
+      --button-alt: #374151;/* gray-700 */
+      --text: #e5e7eb;      /* gray-200 */
+      --accent: #22c55e;    /* green-500 */
+      --danger: #ef4444;    /* red-500 */
+      --shadow: rgba(0,0,0,.3);
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      height: 100%;
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, "Noto Sans", "Liberation Sans", sans-serif;
+      background: radial-gradient(1200px 800px at 70% -10%, #1e293b, var(--bg));
+      color: var(--text);
+    }
+    .wrap {
+      min-height: 100%;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+    }
+    .calc {
+      width: 100%;
+      max-width: 420px;
+      background: var(--panel);
+      border-radius: 24px;
+      padding: 16px;
+      box-shadow: 0 20px 40px var(--shadow), inset 0 0 0 1px rgba(255,255,255,0.03);
+    }
+    .display {
+      height: 96px;
+      background: #0b1220;
+      border-radius: 16px;
+      padding: 12px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 6px;
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,0.04);
+    }
+    .expr {
+      font-size: 14px;
+      opacity: .7;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .result {
+      font-size: 32px;
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+      line-height: 1.2;
+    }
+    .keys {
+      margin-top: 16px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+    button {
+      appearance: none;
+      border: 0;
+      border-radius: 14px;
+      padding: 16px;
+      font-size: 18px;
+      color: var(--text);
+      background: var(--button);
+      cursor: pointer;
+      box-shadow: 0 6px 14px var(--shadow), inset 0 0 0 1px rgba(255,255,255,0.04);
+      transition: transform .06s ease, filter .2s ease, background .2s ease;
+      user-select: none;
+    }
+    button:active { transform: translateY(1px) scale(0.995); }
+    button.op { background: var(--button-alt); }
+    button.equals { background: var(--accent); color: #04180c; font-weight: 700; }
+    button.danger { background: var(--danger); color: #220606; font-weight: 700; }
+    .span-2 { grid-column: span 2; }
+    .foot {
+      margin-top: 12px;
+      font-size: 12px;
+      opacity: .6;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="calc" role="application" aria-label="Calculatrice">
+      <div class="display" aria-live="polite">
+        <div class="expr" id="expr">&nbsp;</div>
+        <div class="result" id="result">0</div>
+      </div>
+      <div class="keys" id="keys">
+        <button class="danger" data-key="AC" aria-label="Tout effacer">AC</button>
+        <button class="op" data-key="DEL" aria-label="Supprimer">⌫</button>
+        <button class="op" data-key="(" aria-label="Parenthèse ouvrante">(</button>
+        <button class="op" data-key=")" aria-label="Parenthèse fermante">)</button>
+
+        <button data-key="7">7</button>
+        <button data-key="8">8</button>
+        <button data-key="9">9</button>
+        <button class="op" data-key="÷" aria-label="Diviser">÷</button>
+
+        <button data-key="4">4</button>
+        <button data-key="5">5</button>
+        <button data-key="6">6</button>
+        <button class="op" data-key="×" aria-label="Multiplier">×</button>
+
+        <button data-key="1">1</button>
+        <button data-key="2">2</button>
+        <button data-key="3">3</button>
+        <button class="op" data-key="-" aria-label="Soustraire">−</button>
+
+        <button class="span-2" data-key="0">0</button>
+        <button data-key="," aria-label="Virgule">,</button>
+        <button class="op" data-key="+" aria-label="Additionner">+</button>
+
+        <button class="equals span-2" data-key="=" aria-label="Calculer">=</button>
+      </div>
+      <div class="foot">Clavier : Entrée (=), Échap (AC), Retour arrière (⌫)</div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const exprEl = document.getElementById('expr');
+      const resultEl = document.getElementById('result');
+      const keys = document.getElementById('keys');
+
+      let expr = '';
+
+      const isOperator = (ch) => ['+', '-', '×', '÷', '*', '/'].includes(ch);
+      const sanitize = (s) => s
+        .replace(/×/g, '*')
+        .replace(/÷/g, '/')
+        .replace(/,/g, '.');
+
+      function updateDisplay(tempResult) {
+        exprEl.textContent = expr || '\u00A0';
+        resultEl.textContent = tempResult ?? (expr ? '' : '0');
+      }
+
+      function safeEval(input) {
+        // autoriser uniquement chiffres, opérateurs, points et parenthèses
+        if (!/^[-+/*().,\d\s×÷]*$/.test(input)) throw new Error('Entrée invalide');
+        const prepped = sanitize(input);
+        // empêcher opérateurs en fin
+        if (/[-+/*.]$/.test(prepped)) throw new Error('Expression incomplète');
+        // empêcher deux opérateurs consécutifs (hors - unaire après ( ) ou début)
+        if (/(?:^|[^(\d)])[+/*]{2,}/.test(prepped)) throw new Error('Opérateurs consécutifs');
+        // évaluer
+        const fn = Function(`"use strict"; return (${prepped})`);
+        const out = fn();
+        if (!isFinite(out)) throw new Error('Math error');
+        return out;
+      }
+
+      function compute() {
+        try {
+          const val = safeEval(expr);
+          const rounded = Math.round((val + Number.EPSILON) * 1e12) / 1e12;
+          resultEl.textContent = String(rounded);
+          expr = String(rounded);
+          exprEl.textContent = expr;
+        } catch (e) {
+          resultEl.textContent = 'Erreur';
+        }
+      }
+
+      function push(ch) {
+        if (ch === 'AC') { expr = ''; updateDisplay(); return; }
+        if (ch === 'DEL') { expr = expr.slice(0, -1); updateDisplay(); return; }
+        if (ch === '=') { compute(); return; }
+        // normalisation virgule
+        if (ch === ',') ch = '.';
+        // empêcher deux opérateurs d'affilée (remplacer le dernier)
+        if (isOperator(ch) && isOperator(expr.slice(-1))) {
+          expr = expr.slice(0, -1) + ch; updateDisplay(); return;
+        }
+        expr += ch;
+        try {
+          const val = safeEval(expr);
+          // aperçu du résultat
+          const rounded = Math.round((val + Number.EPSILON) * 1e12) / 1e12;
+          updateDisplay(String(rounded));
+        } catch { updateDisplay(); }
+      }
+
+      keys.addEventListener('click', (e) => {
+        const btn = e.target.closest('button');
+        if (!btn) return;
+        push(btn.dataset.key);
+      });
+
+      window.addEventListener('keydown', (e) => {
+        const k = e.key;
+        if (k === 'Enter') { e.preventDefault(); push('='); return; }
+        if (k === 'Escape') { push('AC'); return; }
+        if (k === 'Backspace') { push('DEL'); return; }
+        if (/^[0-9()+\-*/.,]$/.test(k)) { push(k); return; }
+      });
+
+      updateDisplay();
+    })();
+  </script>
+</body>
+</html>
